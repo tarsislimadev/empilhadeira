@@ -1,0 +1,1470 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Simulador de Empilhadeira 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <!-- Three.js via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background-color: #111827;
+      color: #f8fafc;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      display: block;
+      position: relative;
+    }
+    canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      touch-action: none;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(250, 204, 21, 0.28);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    }
+    .hud-btn {
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.95));
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      transition: all 0.15s ease;
+    }
+    .hud-btn:hover {
+      background: linear-gradient(180deg, rgba(51, 65, 85, 0.95), rgba(30, 41, 59, 0.95));
+      border-color: rgba(250, 204, 21, 0.8);
+      transform: translateY(-1px);
+    }
+    .hud-btn:active, .hud-btn.active {
+      background: #facc15;
+      color: #0f172a;
+      border-color: #fef08a;
+      transform: translateY(1px);
+    }
+    .kbd-key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 20px;
+      padding: 0 5px;
+      font-size: 10px;
+      font-weight: 700;
+      font-family: 'JetBrains Mono', monospace;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      color: #fde047;
+    }
+    @keyframes toastIn {
+      0% { opacity: 0; transform: translate(-50%, -16px) scale(0.95); }
+      15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -12px) scale(0.96); }
+    }
+    .toast-anim {
+      animation: toastIn 2.6s ease forwards;
+    }
+    .hazard-stripe {
+      background: repeating-linear-gradient(
+        -45deg,
+        #facc15,
+        #facc15 6px,
+        #1e293b 6px,
+        #1e293b 12px
+      );
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Container do Canvas 3D -->
+  <div id="canvas-container"></div>
+
+  <!-- Toast de Feedback Visual -->
+  <div id="toast-container" class="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2"></div>
+
+  <!-- HUD Superior Esquerdo: Telemetria da Empilhadeira -->
+  <div class="fixed top-3 left-3 z-20 flex flex-col gap-2 pointer-events-none max-w-[260px] sm:max-w-none">
+    <div class="glass-panel rounded-xl overflow-hidden pointer-events-auto">
+      <div class="hazard-stripe h-1.5 w-full"></div>
+      <div class="p-3 sm:p-3.5">
+        <div class="flex items-center justify-between gap-4 mb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-yellow-400 animate-pulse"></span>
+            <h1 class="text-xs sm:text-sm font-extrabold tracking-wider uppercase text-yellow-400">Empilhadeira 3D</h1>
+          </div>
+          <span id="status-badge" class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-700/80 text-slate-300 border border-slate-600">
+            Livre
+          </span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 sm:gap-3">
+          <div class="bg-slate-900/70 rounded-lg px-2.5 py-1.5 border border-slate-700/60">
+            <div class="text-[9px] uppercase tracking-wider text-slate-400">Velocidade</div>
+            <div class="font-mono-tech text-sm sm:text-base font-bold text-white"><span id="hud-speed">0.0</span> <span class="text-[10px] text-slate-400">km/h</span></div>
+          </div>
+          <div class="bg-slate-900/70 rounded-lg px-2.5 py-1.5 border border-slate-700/60">
+            <div class="text-[9px] uppercase tracking-wider text-slate-400">Garfo</div>
+            <div class="font-mono-tech text-sm sm:text-base font-bold text-yellow-300"><span id="hud-height">0.12</span> <span class="text-[10px] text-slate-400">m</span></div>
+          </div>
+          <div class="bg-slate-900/70 rounded-lg px-2.5 py-1.5 border border-slate-700/60">
+            <div class="text-[9px] uppercase tracking-wider text-slate-400">Inclinação</div>
+            <div class="font-mono-tech text-sm sm:text-base font-bold text-sky-300"><span id="hud-tilt">0.0</span><span class="text-[10px] text-slate-400">°</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD Superior Direito: Pontuação, Timer e Ações -->
+  <div class="fixed top-3 right-3 z-20 flex flex-col items-end gap-2">
+    <div class="glass-panel rounded-xl px-3.5 py-2.5 flex items-center gap-4">
+      <div class="text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Entregas</div>
+        <div class="font-mono-tech text-base sm:text-lg font-extrabold text-emerald-400">
+          <span id="hud-score">0</span><span class="text-slate-500 text-xs">/<span id="hud-total">6</span></span>
+        </div>
+      </div>
+      <div class="h-7 w-px bg-slate-700"></div>
+      <div class="text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Tempo</div>
+        <div id="hud-timer" class="font-mono-tech text-base sm:text-lg font-bold text-white">00:00</div>
+      </div>
+      <div class="h-7 w-px bg-slate-700"></div>
+      <div class="text-center hidden sm:block">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Câmera</div>
+        <div id="hud-cam" class="text-xs font-bold text-yellow-300">3ª Pessoa</div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5">
+      <button id="btn-sound" class="hud-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer" title="Ativar/Desativar Som">
+        <span id="sound-icon">🔊</span>
+        <span class="hidden sm:inline">Som</span>
+      </button>
+      <button id="btn-cam" class="hud-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer" title="Trocar Câmera (C)">
+        <span>📷</span>
+        <span>Câmera (C)</span>
+      </button>
+      <button id="btn-reset-boxes" class="hud-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer text-sky-300" title="Reorganizar Paletes">
+        <span>📦</span>
+        <span class="hidden sm:inline">Resetar Caixas</span>
+      </button>
+      <button id="btn-reset" class="hud-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer text-amber-300" title="Reiniciar Simulação">
+        <span>↺</span>
+        <span>Reiniciar</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Controles Clicáveis na Tela (Base Central) -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-end gap-2 sm:gap-3">
+    <!-- Direção (D-Pad compacto) -->
+    <div class="glass-panel rounded-xl p-1.5 grid grid-cols-3 gap-1">
+      <div></div>
+      <button data-hold="forward" class="hud-btn w-10 h-9 sm:w-11 sm:h-10 rounded-lg text-sm font-bold flex items-center justify-center cursor-pointer" title="Acelerar (W / ↑)">▲</button>
+      <div></div>
+      <button data-hold="left" class="hud-btn w-10 h-9 sm:w-11 sm:h-10 rounded-lg text-sm font-bold flex items-center justify-center cursor-pointer" title="Esquerda (A / ←)">◀</button>
+      <button data-hold="backward" class="hud-btn w-10 h-9 sm:w-11 sm:h-10 rounded-lg text-sm font-bold flex items-center justify-center cursor-pointer" title="Ré (S / ↓)">▼</button>
+      <button data-hold="right" class="hud-btn w-10 h-9 sm:w-11 sm:h-10 rounded-lg text-sm font-bold flex items-center justify-center cursor-pointer" title="Direita (D / →)">▶</button>
+    </div>
+
+    <!-- Mastro e Freio -->
+    <div class="glass-panel rounded-xl p-1.5 flex items-center gap-1.5">
+      <div class="flex flex-col gap-1">
+        <button data-hold="forkUp" class="hud-btn px-2.5 h-9 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer" title="Subir Garfo (Q / R)">
+          <span class="text-yellow-300">▲</span> Garfo
+        </button>
+        <button data-hold="forkDown" class="hud-btn px-2.5 h-9 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer" title="Descer Garfo (E / F)">
+          <span class="text-yellow-300">▼</span> Garfo
+        </button>
+      </div>
+      <div class="flex flex-col gap-1">
+        <button data-hold="tiltBack" class="hud-btn px-2.5 h-9 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer" title="Inclinar para Trás (Z)">
+          <span>↺</span> Incl.
+        </button>
+        <button data-hold="tiltFwd" class="hud-btn px-2.5 h-9 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer" title="Inclinar para Frente (X)">
+          <span>↻</span> Incl.
+        </button>
+      </div>
+      <button data-hold="brake" class="hud-btn px-3 h-[76px] rounded-lg text-[11px] font-extrabold text-red-400 border-red-500/40 flex flex-col items-center justify-center cursor-pointer" title="Freio de Mão (Espaço)">
+        <span>■</span>
+        <span class="mt-0.5">Freio</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Legenda Compacta de Controles (Inferior Esquerdo - Desktop) -->
+  <div class="hidden lg:block fixed bottom-3 left-3 z-10 glass-panel rounded-xl px-3 py-2.5 text-[11px] text-slate-300 pointer-events-none">
+    <div class="text-[10px] font-bold uppercase tracking-wider text-yellow-400 mb-1.5">Controles</div>
+    <div class="grid grid-cols-2 gap-x-4 gap-y-1">
+      <div class="flex items-center gap-1.5"><span class="kbd-key">W</span><span class="kbd-key">S</span> Mover</div>
+      <div class="flex items-center gap-1.5"><span class="kbd-key">A</span><span class="kbd-key">D</span> Esterçar</div>
+      <div class="flex items-center gap-1.5"><span class="kbd-key">Q</span><span class="kbd-key">E</span> Garfo</div>
+      <div class="flex items-center gap-1.5"><span class="kbd-key">Z</span><span class="kbd-key">X</span> Inclinar</div>
+      <div class="flex items-center gap-1.5"><span class="kbd-key">C</span> Câmera</div>
+      <div class="flex items-center gap-1.5"><span class="kbd-key">Espaço</span> Freio</div>
+    </div>
+  </div>
+
+  <!-- Objetivo / Vitória Overlay -->
+  <div id="victory-overlay" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-sm w-full overflow-hidden text-center">
+      <div class="hazard-stripe h-2 w-full"></div>
+      <div class="p-6">
+        <div class="text-4xl mb-2">🏆</div>
+        <h2 class="text-xl font-extrabold text-yellow-400 uppercase tracking-wide">Carga Completa!</h2>
+        <p class="text-sm text-slate-300 mt-2">Você entregou todos os paletes na zona verde com segurança.</p>
+        <div class="mt-4 bg-slate-900/80 rounded-xl p-3 border border-slate-700">
+          <div class="text-xs uppercase text-slate-400">Tempo Final</div>
+          <div id="final-time" class="font-mono-tech text-2xl font-bold text-emerald-400">00:00</div>
+        </div>
+        <button id="btn-play-again" class="mt-5 w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-extrabold py-2.5 rounded-xl transition cursor-pointer">
+          Jogar Novamente
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // SISTEMA DE ÁUDIO SINTETIZADO (Web Audio API - sem URLs externas)
+    // =========================================================================
+    const SoundFX = {
+      ctx: null,
+      enabled: true,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      playTone(freq, duration, type = 'sine', gainVal = 0.08, endFreq = null) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) {
+          osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+        }
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      },
+      pickup() {
+        this.init();
+        this.playTone(220, 0.12, 'triangle', 0.1, 340);
+        setTimeout(() => this.playTone(340, 0.16, 'triangle', 0.08, 440), 70);
+      },
+      drop() {
+        this.init();
+        this.playTone(180, 0.14, 'sine', 0.1, 95);
+      },
+      deliver() {
+        this.init();
+        this.playTone(523.25, 0.12, 'triangle', 0.1);
+        setTimeout(() => this.playTone(659.25, 0.14, 'triangle', 0.1), 100);
+        setTimeout(() => this.playTone(783.99, 0.28, 'triangle', 0.12), 200);
+      },
+      bump() {
+        this.init();
+        this.playTone(90, 0.1, 'sawtooth', 0.07, 45);
+      }
+    };
+
+    // =========================================================================
+    // VARIÁVEIS GLOBAIS E ESTADO DO SIMULADOR
+    // =========================================================================
+    let scene, camera, renderer, clock;
+    let forkliftGroup, mastPivot, forkCarriage, beaconLight, beaconMesh;
+    let rearWheelPivots = [], rearWheelMeshes = [], frontWheelMeshes = [];
+    let deliveryRingMesh, deliveryZoneLight;
+
+    const WAREHOUSE_SIZE = 56; // 56x56 metros
+    const HALF_W = WAREHOUSE_SIZE / 2;
+
+    // Obstáculos para colisão AABB (estantes e pilares)
+    const colliders = [];
+    // Vigas/prateleiras onde paletes podem ser apoiados em altura
+    const rackShelves = [];
+
+    // Paletes do cenário
+    const pallets = [];
+    let attachedPallet = null;
+
+    // Estado da empilhadeira e do jogo
+    const state = {
+      x: -14,
+      z: 14,
+      angle: Math.PI * 0.25,
+      speed: 0,
+      steerAngle: 0,
+      forkHeight: 0.12,
+      mastTilt: 0,
+      cameraMode: 0,
+      score: 0,
+      totalPallets: 6,
+      elapsedTime: 0,
+      timerRunning: true,
+      lastBumpTime: 0
+    };
+
+    const CAM_LABELS = ['3ª Pessoa', 'Cabine', 'Aérea'];
+
+    const inputs = {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      forkUp: false,
+      forkDown: false,
+      tiltBack: false,
+      tiltFwd: false,
+      brake: false
+    };
+
+    // Referências do HUD
+    const elSpeed = document.getElementById('hud-speed');
+    const elHeight = document.getElementById('hud-height');
+    const elTilt = document.getElementById('hud-tilt');
+    const elScore = document.getElementById('hud-score');
+    const elTotal = document.getElementById('hud-total');
+    const elTimer = document.getElementById('hud-timer');
+    const elCam = document.getElementById('hud-cam');
+    const elStatus = document.getElementById('status-badge');
+    const elVictory = document.getElementById('victory-overlay');
+    const elFinalTime = document.getElementById('final-time');
+
+    // Zona de entrega (área verde)
+    const DELIVERY_ZONE = {
+      x: 12,
+      z: 10,
+      width: 9,
+      depth: 7
+    };
+
+    function showToast(msg, color = 'yellow') {
+      const container = document.getElementById('toast-container');
+      const div = document.createElement('div');
+      const colorMap = {
+        yellow: 'border-yellow-400/60 text-yellow-300',
+        emerald: 'border-emerald-400/60 text-emerald-300',
+        sky: 'border-sky-400/60 text-sky-300'
+      };
+      div.className = `toast-anim glass-panel px-4 py-2 rounded-full text-xs font-bold border ${colorMap[color] || colorMap.yellow}`;
+      div.textContent = msg;
+      container.appendChild(div);
+      setTimeout(() => div.remove(), 2700);
+    }
+
+    // =========================================================================
+    // TEXTURAS PROCEDURAIS (Canvas)
+    // =========================================================================
+    function createCardboardTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#c89d6c';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = '#b48756';
+      ctx.fillRect(0, 56, 128, 16);
+      ctx.strokeStyle = '#92673a';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 124, 124);
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.fillRect(14, 14, 28, 18);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    function createHazardTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 32;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(0, 0, 128, 32);
+      ctx.fillStyle = '#1e293b';
+      for (let i = -32; i < 160; i += 24) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + 12, 0);
+        ctx.lineTo(i - 4, 32);
+        ctx.lineTo(i - 16, 32);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1);
+      return tex;
+    }
+
+    // =========================================================================
+    // CONSTRUÇÃO DO ARMAZÉM 3D
+    // =========================================================================
+    function buildWarehouse() {
+      // Piso de concreto
+      const floorGeo = new THREE.PlaneGeometry(WAREHOUSE_SIZE, WAREHOUSE_SIZE);
+      const floorMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.88, metalness: 0.08 });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // Grade sutil no chão
+      const grid = new THREE.GridHelper(WAREHOUSE_SIZE, 28, 0x4b5563, 0x2d3748);
+      grid.position.y = 0.01;
+      scene.add(grid);
+
+      // Paredes externas
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+      const wallH = 8.5;
+      const wallConfigs = [
+        [0, wallH / 2, -HALF_W, WAREHOUSE_SIZE, wallH, 0.8],
+        [0, wallH / 2, HALF_W, WAREHOUSE_SIZE, wallH, 0.8],
+        [-HALF_W, wallH / 2, 0, 0.8, wallH, WAREHOUSE_SIZE],
+        [HALF_W, wallH / 2, 0, 0.8, wallH, WAREHOUSE_SIZE]
+      ];
+      wallConfigs.forEach(([x, y, z, w, h, d]) => {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+        wall.position.set(x, y, z);
+        wall.receiveShadow = true;
+        scene.add(wall);
+      });
+
+      // Zona de entrega (verde pulsante)
+      const zoneGeo = new THREE.PlaneGeometry(DELIVERY_ZONE.width, DELIVERY_ZONE.depth);
+      const zoneMat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x059669,
+        emissiveIntensity: 0.35,
+        transparent: true,
+        opacity: 0.35,
+        roughness: 0.5
+      });
+      deliveryRingMesh = new THREE.Mesh(zoneGeo, zoneMat);
+      deliveryRingMesh.rotation.x = -Math.PI / 2;
+      deliveryRingMesh.position.set(DELIVERY_ZONE.x, 0.02, DELIVERY_ZONE.z);
+      scene.add(deliveryRingMesh);
+
+      const zoneBorder = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(DELIVERY_ZONE.width, 0.05, DELIVERY_ZONE.depth)),
+        new THREE.LineBasicMaterial({ color: 0x34d399 })
+      );
+      zoneBorder.position.set(DELIVERY_ZONE.x, 0.04, DELIVERY_ZONE.z);
+      scene.add(zoneBorder);
+
+      deliveryZoneLight = new THREE.PointLight(0x10b981, 0.8, 16);
+      deliveryZoneLight.position.set(DELIVERY_ZONE.x, 3.5, DELIVERY_ZONE.z);
+      scene.add(deliveryZoneLight);
+
+      // Faixa amarela na área de coleta
+      const pickupBorder = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(11.5, 0.04, 7.5)),
+        new THREE.LineBasicMaterial({ color: 0xfacc15 })
+      );
+      pickupBorder.position.set(-10, 0.03, -12);
+      scene.add(pickupBorder);
+
+      // Estantes porta-paletes
+      buildRack(-14, -21, 9, 2);
+      buildRack(0, -21, 9, 2);
+      buildRack(14, -21, 9, 2);
+      buildRack(18, -8, 8, 2);
+
+      // Cones de segurança
+      buildSafetyCone(DELIVERY_ZONE.x - DELIVERY_ZONE.width / 2 - 0.5, DELIVERY_ZONE.z - DELIVERY_ZONE.depth / 2 - 0.5);
+      buildSafetyCone(DELIVERY_ZONE.x + DELIVERY_ZONE.width / 2 + 0.5, DELIVERY_ZONE.z - DELIVERY_ZONE.depth / 2 - 0.5);
+      buildSafetyCone(DELIVERY_ZONE.x - DELIVERY_ZONE.width / 2 - 0.5, DELIVERY_ZONE.z + DELIVERY_ZONE.depth / 2 + 0.5);
+      buildSafetyCone(DELIVERY_ZONE.x + DELIVERY_ZONE.width / 2 + 0.5, DELIVERY_ZONE.z + DELIVERY_ZONE.depth / 2 + 0.5);
+    }
+
+    function buildRack(cx, cz, length = 8, levels = 2) {
+      const rackGroup = new THREE.Group();
+      const blueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.5, metalness: 0.4 });
+      const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5, metalness: 0.3 });
+      const depth = 1.65;
+      const totalH = levels * 2.3 + 0.6;
+
+      // Colunas verticais azuis
+      [-length / 2, 0, length / 2].forEach(px => {
+        [-depth / 2, depth / 2].forEach(pz => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, totalH, 0.16), blueMat);
+          post.position.set(px, totalH / 2, pz);
+          post.castShadow = true;
+          rackGroup.add(post);
+        });
+      });
+
+      // Travessas horizontais laranjas
+      for (let lvl = 1; lvl <= levels; lvl++) {
+        const y = lvl * 2.15;
+        const beamFront = new THREE.Mesh(new THREE.BoxGeometry(length, 0.16, 0.12), orangeMat);
+        beamFront.position.set(0, y, depth / 2);
+        beamFront.castShadow = true;
+        rackGroup.add(beamFront);
+
+        const beamBack = beamFront.clone();
+        beamBack.position.z = -depth / 2;
+        rackGroup.add(beamBack);
+
+        // Superfície física de apoio da prateleira (para apoiar paletes em altura)
+        rackShelves.push({
+          minX: cx - length / 2,
+          maxX: cx + length / 2,
+          minZ: cz - depth / 2,
+          maxZ: cz + depth / 2,
+          y: y + 0.08
+        });
+
+        // Decoração: alguns paletes no alto das estantes
+        if (Math.random() > 0.28) {
+          const deco = createPalletMesh(false);
+          deco.position.set(-length / 4, y + 0.08, 0);
+          rackGroup.add(deco);
+        }
+        if (Math.random() > 0.35) {
+          const deco2 = createPalletMesh(false);
+          deco2.position.set(length / 4, y + 0.08, 0);
+          rackGroup.add(deco2);
+        }
+      }
+
+      rackGroup.position.set(cx, 0, cz);
+      scene.add(rackGroup);
+
+      // Registrar colisor AABB (colisão no nível do chão)
+      colliders.push({
+        minX: cx - length / 2 - 0.15,
+        maxX: cx + length / 2 + 0.15,
+        minZ: cz - depth / 2 - 0.15,
+        maxZ: cz + depth / 2 + 0.15,
+        height: levels * 2.3 + 0.5
+      });
+    }
+
+    function buildSafetyCone(x, z) {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 0.06, 0.45),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
+      );
+      base.position.y = 0.03;
+      const body = new THREE.Mesh(
+        new THREE.ConeGeometry(0.18, 0.55, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 })
+      );
+      body.position.y = 0.31;
+      body.castShadow = true;
+      const stripe = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.085, 0.115, 0.12, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x334155 })
+      );
+      stripe.position.y = 0.36;
+      g.add(base, body, stripe);
+      g.position.set(x, 0, z);
+      scene.add(g);
+    }
+
+    // =========================================================================
+    // CRIAÇÃO DE PALETES E CAIXAS
+    // =========================================================================
+    const cardboardTex = createCardboardTexture();
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b6239, roughness: 0.9 });
+    const boxMat = new THREE.MeshStandardMaterial({ map: cardboardTex, roughness: 0.78 });
+
+    function createPalletMesh(interactive = true) {
+      const group = new THREE.Group();
+
+      // Base do palete (3 longarinas + tábuas superiores)
+      for (let i = -1; i <= 1; i++) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 1.35), woodMat);
+        rail.position.set(i * 0.52, 0.06, 0);
+        rail.castShadow = true;
+        rail.receiveShadow = true;
+        group.add(rail);
+      }
+      for (let j = -2; j <= 2; j++) {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.04, 0.18), woodMat);
+        plank.position.set(0, 0.14, j * 0.27);
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        group.add(plank);
+      }
+
+      // Caixas de papelão em cima do palete
+      const boxConfigs = [
+        { x: -0.28, y: 0.51, z: -0.26, w: 0.52, h: 0.7, d: 0.52 },
+        { x: 0.28, y: 0.46, z: -0.26, w: 0.52, h: 0.6, d: 0.52 },
+        { x: -0.28, y: 0.48, z: 0.28, w: 0.52, h: 0.64, d: 0.52 },
+        { x: 0.28, y: 0.53, z: 0.28, w: 0.52, h: 0.74, d: 0.52 }
+      ];
+      if (!interactive || Math.random() > 0.35) {
+        boxConfigs.forEach(bc => {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(bc.w, bc.h, bc.d), boxMat);
+          b.position.set(bc.x, bc.y, bc.z);
+          b.castShadow = true;
+          b.receiveShadow = true;
+          group.add(b);
+        });
+      } else {
+        const bigBox = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.92, 1.05), boxMat);
+        bigBox.position.set(0, 0.62, 0);
+        bigBox.castShadow = true;
+        bigBox.receiveShadow = true;
+        group.add(bigBox);
+      }
+
+      return group;
+    }
+
+    function spawnPallets() {
+      // Remove paletes anteriores se houver reset
+      pallets.forEach(p => scene.remove(p.mesh));
+      pallets.length = 0;
+      attachedPallet = null;
+      elStatus.textContent = 'Livre';
+      elStatus.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-700/80 text-slate-300 border border-slate-600';
+
+      const coords = [
+        [-14, -10], [-10, -10], [-6, -10],
+        [-14, -14], [-10, -14], [-6, -14]
+      ];
+      coords.forEach(([x, z], idx) => {
+        const mesh = createPalletMesh(true);
+        mesh.position.set(x, 0, z);
+        mesh.rotation.y = 0;
+        scene.add(mesh);
+        pallets.push({
+          id: idx,
+          mesh,
+          delivered: false,
+          // Propriedades físicas (AABB simplificado em mundo)
+          halfW: 0.66,
+          halfD: 0.68,
+          height: 0.92,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          grounded: true,
+          sleeping: true,
+          tiltOffsetZ: 0 // Deslizamento ao longo dos garfos
+        });
+      });
+      state.totalPallets = pallets.length;
+      elTotal.textContent = state.totalPallets;
+    }
+
+    // =========================================================================
+    // MODELO 3D DA EMPILHADEIRA
+    // =========================================================================
+    function buildForklift() {
+      forkliftGroup = new THREE.Group();
+
+      const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.3 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.5 });
+      const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.85 });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+
+      // Chassi principal
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.55, 2.3), yellowMat);
+      chassis.position.set(0, 0.56, -0.15);
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      forkliftGroup.add(chassis);
+
+      // Contrapeso traseiro
+      const counterweight = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.95, 0.72), darkMat);
+      counterweight.position.set(0, 0.76, -1.15);
+      counterweight.castShadow = true;
+      forkliftGroup.add(counterweight);
+
+      // Faixa amarela no contrapeso
+      const cwStripe = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.14, 0.74), new THREE.MeshStandardMaterial({ map: createHazardTexture() }));
+      cwStripe.position.set(0, 0.45, -1.15);
+      forkliftGroup.add(cwStripe);
+
+      // Assento
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.6), tireMat);
+      seat.position.set(0, 0.95, -0.35);
+      const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.55, 0.14), tireMat);
+      backrest.position.set(0, 1.24, -0.58);
+      forkliftGroup.add(seat, backrest);
+
+      // Coluna e volante
+      const steerCol = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.65, 10), darkMat);
+      steerCol.position.set(0, 1.15, 0.38);
+      steerCol.rotation.x = -0.35;
+      const steerWheel = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 8, 18), tireMat);
+      steerWheel.position.set(0, 1.42, 0.25);
+      steerWheel.rotation.x = Math.PI / 2 - 0.35;
+      forkliftGroup.add(steerCol, steerWheel);
+
+      // Grade de proteção (ROPS / Cabine)
+      const pillarPositions = [
+        [-0.64, -0.78], [0.64, -0.78],
+        [-0.64, 0.58], [0.64, 0.58]
+      ];
+      pillarPositions.forEach(([px, pz]) => {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.55, 0.09), darkMat);
+        p.position.set(px, 1.6, pz);
+        p.castShadow = true;
+        forkliftGroup.add(p);
+      });
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.08, 1.5), darkMat);
+      roof.position.set(0, 2.38, -0.1);
+      roof.castShadow = true;
+      forkliftGroup.add(roof);
+
+      // Giroflex laranja giratório no teto
+      const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.08, 12), darkMat);
+      beaconBase.position.set(0, 2.45, -0.55);
+      beaconMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.075, 0.085, 0.18, 12),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.4 })
+      );
+      beaconMesh.position.set(0, 2.58, -0.55);
+      beaconLight = new THREE.PointLight(0xf97316, 1.2, 8);
+      beaconLight.position.set(0, 2.75, -0.55);
+      forkliftGroup.add(beaconBase, beaconMesh, beaconLight);
+
+      // Faróis dianteiros
+      const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+      [-0.5, 0.5].forEach(lx => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.08), headLightMat);
+        hl.position.set(lx, 1.95, 0.62);
+        forkliftGroup.add(hl);
+      });
+
+      // Rodas dianteiras (maiores, fixas)
+      const frontWheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.28, 22);
+      frontWheelGeo.rotateZ(Math.PI / 2);
+      const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.3, 12);
+      rimGeo.rotateZ(Math.PI / 2);
+
+      [-0.78, 0.78].forEach(wx => {
+        const w = new THREE.Mesh(frontWheelGeo, tireMat);
+        w.position.set(wx, 0.42, 0.65);
+        w.castShadow = true;
+        const rim = new THREE.Mesh(rimGeo, yellowMat);
+        w.add(rim);
+        forkliftGroup.add(w);
+        frontWheelMeshes.push(w);
+      });
+
+      // Rodas traseiras (menores, direcionais)
+      const rearWheelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.24, 20);
+      rearWheelGeo.rotateZ(Math.PI / 2);
+      const rearRimGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.26, 10);
+      rearRimGeo.rotateZ(Math.PI / 2);
+
+      [-0.72, 0.72].forEach(wx => {
+        const pivot = new THREE.Group();
+        pivot.position.set(wx, 0.3, -1.05);
+        const w = new THREE.Mesh(rearWheelGeo, tireMat);
+        w.castShadow = true;
+        const rim = new THREE.Mesh(rearRimGeo, yellowMat);
+        w.add(rim);
+        pivot.add(w);
+        forkliftGroup.add(pivot);
+        rearWheelPivots.push(pivot);
+        rearWheelMeshes.push(w);
+      });
+
+      // Mastro telescópico frontal (com pivô de inclinação)
+      mastPivot = new THREE.Group();
+      mastPivot.position.set(0, 0.38, 1.08);
+      forkliftGroup.add(mastPivot);
+
+      [-0.42, 0.42].forEach(mx => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.13, 3.6, 0.16), darkMat);
+        rail.position.set(mx, 1.75, 0);
+        rail.castShadow = true;
+        mastPivot.add(rail);
+      });
+      const crossTop = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.14, 0.14), darkMat);
+      crossTop.position.set(0, 3.45, 0);
+      mastPivot.add(crossTop);
+
+      // Pistão hidráulico central
+      const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.2, 12), metalMat);
+      piston.position.set(0, 1.2, -0.05);
+      mastPivot.add(piston);
+
+      // Carro porta-garfos e os 2 garfos metálicos
+      forkCarriage = new THREE.Group();
+      forkCarriage.position.set(0, state.forkHeight, 0.12);
+      mastPivot.add(forkCarriage);
+
+      const backrestPlate = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.72, 0.07), darkMat);
+      backrestPlate.position.set(0, 0.38, 0);
+      backrestPlate.castShadow = true;
+      forkCarriage.add(backrestPlate);
+
+      [-0.36, 0.36].forEach(fx => {
+        const fork = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.06, 1.38), metalMat);
+        fork.position.set(fx, 0.03, 0.72);
+        fork.castShadow = true;
+        fork.receiveShadow = true;
+        forkCarriage.add(fork);
+
+        const verticalShank = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.48, 0.06), metalMat);
+        verticalShank.position.set(fx, 0.25, 0.04);
+        forkCarriage.add(verticalShank);
+      });
+
+      forkliftGroup.position.set(state.x, 0, state.z);
+      forkliftGroup.rotation.y = state.angle;
+      scene.add(forkliftGroup);
+    }
+
+    // =========================================================================
+    // INICIALIZAÇÃO DA CENA
+    // =========================================================================
+    function init() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x1f2937);
+      scene.fog = new THREE.FogExp2(0x1f2937, 0.012);
+
+      camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 150);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+      clock = new THREE.Clock();
+
+      // Iluminação realista de armazém
+      const ambient = new THREE.AmbientLight(0xdbeafe, 0.58);
+      scene.add(ambient);
+
+      const hemi = new THREE.HemisphereLight(0xe2e8f0, 0x334155, 0.45);
+      scene.add(hemi);
+
+      const dirLight = new THREE.DirectionalLight(0xfff7ed, 0.95);
+      dirLight.position.set(18, 32, 16);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 5;
+      dirLight.shadow.camera.far = 85;
+      const d = 30;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight);
+
+      buildWarehouse();
+      buildForklift();
+      spawnPallets();
+      bindEvents();
+
+      window.addEventListener('resize', onWindowResize);
+      animate();
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // =========================================================================
+    // CONTROLES DE TECLADO E BOTÕES EM TELA
+    // =========================================================================
+    function setKeyInput(code, isDown) {
+      switch (code) {
+        case 'KeyW': case 'ArrowUp': inputs.forward = isDown; break;
+        case 'KeyS': case 'ArrowDown': inputs.backward = isDown; break;
+        case 'KeyA': case 'ArrowLeft': inputs.left = isDown; break;
+        case 'KeyD': case 'ArrowRight': inputs.right = isDown; break;
+        case 'KeyQ': case 'KeyR': inputs.forkUp = isDown; break;
+        case 'KeyE': case 'KeyF': inputs.forkDown = isDown; break;
+        case 'KeyZ': inputs.tiltBack = isDown; break;
+        case 'KeyX': inputs.tiltFwd = isDown; break;
+        case 'Space': inputs.brake = isDown; break;
+        case 'KeyC':
+          if (isDown) switchCamera();
+          break;
+      }
+    }
+
+    function switchCamera() {
+      state.cameraMode = (state.cameraMode + 1) % 3;
+      elCam.textContent = CAM_LABELS[state.cameraMode];
+      showToast(`Câmera: ${CAM_LABELS[state.cameraMode]}`, 'sky');
+    }
+
+    function resetSimulation() {
+      state.x = -14;
+      state.z = 14;
+      state.angle = Math.PI * 0.25;
+      state.speed = 0;
+      state.steerAngle = 0;
+      state.forkHeight = 0.12;
+      state.mastTilt = 0;
+      state.score = 0;
+      state.elapsedTime = 0;
+      state.timerRunning = true;
+      elScore.textContent = '0';
+      elVictory.classList.add('hidden');
+
+      forkliftGroup.position.set(state.x, 0, state.z);
+      forkliftGroup.rotation.y = state.angle;
+      spawnPallets();
+      showToast('Simulação reiniciada!', 'yellow');
+    }
+
+    function bindEvents() {
+      window.addEventListener('keydown', e => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (e.repeat && e.code === 'KeyC') return;
+        SoundFX.init();
+        setKeyInput(e.code, true);
+      });
+
+      window.addEventListener('keyup', e => {
+        setKeyInput(e.code, false);
+      });
+
+      // Botões hold na tela (mouse + touch)
+      document.querySelectorAll('[data-hold]').forEach(btn => {
+        const key = btn.getAttribute('data-hold');
+        const press = (e) => {
+          e.preventDefault();
+          SoundFX.init();
+          inputs[key] = true;
+          btn.classList.add('active');
+        };
+        const release = (e) => {
+          e.preventDefault();
+          inputs[key] = false;
+          btn.classList.remove('active');
+        };
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('mouseup', release);
+        btn.addEventListener('mouseleave', release);
+        btn.addEventListener('touchstart', press, { passive: false });
+        btn.addEventListener('touchend', release, { passive: false });
+        btn.addEventListener('touchcancel', release, { passive: false });
+      });
+
+      document.getElementById('btn-cam').addEventListener('click', () => {
+        SoundFX.init();
+        switchCamera();
+      });
+      document.getElementById('btn-reset-boxes').addEventListener('click', () => {
+        SoundFX.init();
+        state.score = 0;
+        elScore.textContent = '0';
+        spawnPallets();
+        showToast('Caixas reorganizadas na área de coleta!', 'sky');
+      });
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        SoundFX.init();
+        resetSimulation();
+      });
+      document.getElementById('btn-play-again').addEventListener('click', () => {
+        SoundFX.init();
+        resetSimulation();
+      });
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        SoundFX.enabled = !SoundFX.enabled;
+        document.getElementById('sound-icon').textContent = SoundFX.enabled ? '🔊' : '🔇';
+      });
+    }
+
+    // =========================================================================
+    // FÍSICA, COLISÃO E ACOPLAMENTO DE PALETES (MOTOR AABB + GRAVIDADE)
+    // =========================================================================
+    const GRAVITY = -18.5;
+    const FLOOR_RESTITUTION = 0.22;
+    const GROUND_FRICTION = 7.5;
+    const SLEEP_EPS = 0.04;
+
+    function checkCollision(nx, nz) {
+      const r = 1.35; // Raio aproximado de colisão da empilhadeira
+      const limit = HALF_W - 1.5;
+      if (nx < -limit || nx > limit || nz < -limit || nz > limit) return true;
+
+      for (const c of colliders) {
+        if (nx + r > c.minX && nx - r < c.maxX && nz + r > c.minZ && nz - r < c.maxZ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function getSupportHeight(p, prevY) {
+      let maxSupport = 0;
+
+      // 1. Vigas das estantes porta-paletes
+      for (const s of rackShelves) {
+        if (
+          p.mesh.position.x + p.halfW * 0.7 > s.minX &&
+          p.mesh.position.x - p.halfW * 0.7 < s.maxX &&
+          p.mesh.position.z + p.halfD * 0.7 > s.minZ &&
+          p.mesh.position.z - p.halfD * 0.7 < s.maxZ
+        ) {
+          if (prevY >= s.y - 0.18 && s.y > maxSupport) {
+            maxSupport = s.y;
+          }
+        }
+      }
+
+      // 2. Empilhamento sobre outros paletes
+      for (const other of pallets) {
+        if (other === p || other === attachedPallet) continue;
+        const dx = Math.abs(p.mesh.position.x - other.mesh.position.x);
+        const dz = Math.abs(p.mesh.position.z - other.mesh.position.z);
+        if (dx < (p.halfW + other.halfW) * 0.92 && dz < (p.halfD + other.halfD) * 0.92) {
+          const topY = other.mesh.position.y + other.height;
+          if (prevY >= topY - 0.25 && topY > maxSupport) {
+            maxSupport = topY;
+          }
+        }
+      }
+
+      return maxSupport;
+    }
+
+    function checkPalletDelivered(p) {
+      if (p.delivered || !p.grounded) return;
+      const px = p.mesh.position.x;
+      const pz = p.mesh.position.z;
+      const inZone =
+        px > DELIVERY_ZONE.x - DELIVERY_ZONE.width / 2 &&
+        px < DELIVERY_ZONE.x + DELIVERY_ZONE.width / 2 &&
+        pz > DELIVERY_ZONE.z - DELIVERY_ZONE.depth / 2 &&
+        pz < DELIVERY_ZONE.z + DELIVERY_ZONE.depth / 2;
+
+      if (inZone && p.mesh.position.y < 0.05) {
+        p.delivered = true;
+        state.score += 1;
+        elScore.textContent = state.score;
+        SoundFX.deliver();
+        showToast(`Palete entregue! (${state.score}/${state.totalPallets})`, 'emerald');
+
+        if (state.score >= state.totalPallets) {
+          state.timerRunning = false;
+          elFinalTime.textContent = formatTime(state.elapsedTime);
+          setTimeout(() => elVictory.classList.remove('hidden'), 600);
+        }
+      }
+    }
+
+    function detachPallet(p, ejectForward = false) {
+      if (!p) return;
+      if (ejectForward) {
+        const pushSpeed = 2.6 + Math.max(0, state.mastTilt) * 6.0;
+        p.vx = Math.sin(state.angle) * pushSpeed + Math.sin(state.angle) * state.speed * 0.5;
+        p.vz = Math.cos(state.angle) * pushSpeed + Math.cos(state.angle) * state.speed * 0.5;
+        p.vy = -0.3;
+        showToast('A carga deslizou dos garfos!', 'yellow');
+      } else {
+        p.vx = Math.sin(state.angle) * state.speed * 0.25;
+        p.vz = Math.cos(state.angle) * state.speed * 0.25;
+        p.vy = 0;
+      }
+      p.mesh.rotation.x = 0;
+      p.mesh.rotation.z = 0;
+      p.grounded = false;
+      p.sleeping = false;
+      p.tiltOffsetZ = 0;
+      attachedPallet = null;
+
+      elStatus.textContent = 'Livre';
+      elStatus.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-700/80 text-slate-300 border border-slate-600';
+    }
+
+    function updatePalletPhysics(dt) {
+      // Posição mundial da ponta/meio dos garfos
+      const forkTipLocal = new THREE.Vector3(0, 0.04, 0.72);
+      forkCarriage.localToWorld(forkTipLocal);
+
+      // 1. TENTATIVA DE ACOPLAMENTO COM OS GARFOS
+      if (!attachedPallet) {
+        for (const p of pallets) {
+          const dx = forkTipLocal.x - p.mesh.position.x;
+          const dz = forkTipLocal.z - p.mesh.position.z;
+          const dist = Math.hypot(dx, dz);
+          const heightDiff = forkTipLocal.y - p.mesh.position.y;
+
+          // Só acopla se o garfo estiver sob o palete, na altura certa e subindo
+          if (
+            dist < 0.88 &&
+            heightDiff > -0.08 &&
+            heightDiff < 0.30 &&
+            (inputs.forkUp || state.forkHeight > 0.14) &&
+            state.mastTilt <= 0.12
+          ) {
+            if (inputs.forkUp || state.forkHeight > p.mesh.position.y + 0.04) {
+              attachedPallet = p;
+              p.vx = p.vy = p.vz = 0;
+              p.sleeping = false;
+              p.grounded = false;
+              p.tiltOffsetZ = 0;
+              SoundFX.pickup();
+              showToast('Palete acoplado! Leve até a área verde.', 'yellow');
+              elStatus.textContent = 'Carregado';
+              elStatus.className = 'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-yellow-400/20 text-yellow-300 border border-yellow-400/40';
+              break;
+            }
+          }
+        }
+      } else {
+        // 2. PALETE ACOPLADO AOS GARFOS
+        const p = attachedPallet;
+
+        // Se o mastro inclinar demais para frente, a caixa desliza e cai
+        if (state.mastTilt > 0.13) {
+          p.tiltOffsetZ += (state.mastTilt - 0.08) * 3.8 * dt;
+          if (p.tiltOffsetZ > 0.65) {
+            SoundFX.drop();
+            detachPallet(p, true);
+          }
+        } else {
+          // Volta suavemente quando inclina para trás
+          p.tiltOffsetZ = Math.max(0, p.tiltOffsetZ - dt * 1.4);
+        }
+
+        if (attachedPallet) {
+          const carryPos = new THREE.Vector3(0, 0.03, 0.72 + p.tiltOffsetZ);
+          forkCarriage.localToWorld(carryPos);
+          p.mesh.position.set(carryPos.x, Math.max(0, carryPos.y), carryPos.z);
+          p.mesh.rotation.set(state.mastTilt, state.angle, 0);
+
+          // Soltar quando descer próximo ao chão ou apoiado em uma superfície
+          const supportY = getSupportHeight(p, p.mesh.position.y);
+          if (inputs.forkDown && p.mesh.position.y <= supportY + 0.06) {
+            p.mesh.position.y = supportY;
+            SoundFX.drop();
+            detachPallet(p, false);
+          }
+        }
+      }
+
+      // 3. FÍSICA LIVRE PARA PALETES NÃO ACOPLADOS (gravidade, empurrão, atrito, colisão)
+      const wallLimit = HALF_W - 0.85;
+
+      for (const p of pallets) {
+        if (p === attachedPallet) continue;
+
+        const prevY = p.mesh.position.y;
+
+        // Empurrão realista pela empilhadeira (sem garfos encaixados)
+        const fx = p.mesh.position.x - state.x;
+        const fz = p.mesh.position.z - state.z;
+        const fDist = Math.hypot(fx, fz);
+        const minVehicleDist = 1.65;
+        if (fDist < minVehicleDist && fDist > 0.001 && Math.abs(p.mesh.position.y) < 1.3) {
+          const overlap = minVehicleDist - fDist;
+          const nx = fx / fDist;
+          const nz = fz / fDist;
+          p.mesh.position.x += nx * overlap * 0.7;
+          p.mesh.position.z += nz * overlap * 0.7;
+
+          const pushForce = Math.max(0.4, Math.abs(state.speed) * 0.85);
+          p.vx += nx * pushForce * dt * 12;
+          p.vz += nz * pushForce * dt * 12;
+          p.sleeping = false;
+        }
+
+        // Atualiza gravidade e velocidade vertical
+        if (!p.sleeping || !p.grounded) {
+          p.vy += GRAVITY * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.z += p.vz * dt;
+        }
+
+        // Colisão vertical (chão, vigas da estante e topo de outros paletes)
+        const supportY = getSupportHeight(p, prevY);
+        if (p.mesh.position.y <= supportY) {
+          p.mesh.position.y = supportY;
+          if (Math.abs(p.vy) > 1.8) {
+            SoundFX.drop();
+            p.vy = -p.vy * FLOOR_RESTITUTION;
+          } else {
+            p.vy = 0;
+          }
+          p.grounded = true;
+        } else {
+          p.grounded = false;
+        }
+
+        // Atrito horizontal no chão / superfície
+        if (p.grounded) {
+          const frictionFactor = Math.max(0, 1 - GROUND_FRICTION * dt);
+          p.vx *= frictionFactor;
+          p.vz *= frictionFactor;
+        }
+
+        // Mantém rotação ereta quando livre
+        p.mesh.rotation.x *= 0.82;
+        p.mesh.rotation.z *= 0.82;
+
+        // Colisão com paredes do armazém
+        if (p.mesh.position.x < -wallLimit) {
+          p.mesh.position.x = -wallLimit;
+          p.vx = Math.abs(p.vx) * 0.3;
+        } else if (p.mesh.position.x > wallLimit) {
+          p.mesh.position.x = wallLimit;
+          p.vx = -Math.abs(p.vx) * 0.3;
+        }
+        if (p.mesh.position.z < -wallLimit) {
+          p.mesh.position.z = -wallLimit;
+          p.vz = Math.abs(p.vz) * 0.3;
+        } else if (p.mesh.position.z > wallLimit) {
+          p.mesh.position.z = wallLimit;
+          p.vz = -Math.abs(p.vz) * 0.3;
+        }
+
+        // Colisão horizontal com pilares/estantes (apenas quando abaixo do nível das vigas)
+        if (p.mesh.position.y < 1.8) {
+          for (const c of colliders) {
+            const closestX = Math.max(c.minX, Math.min(p.mesh.position.x, c.maxX));
+            const closestZ = Math.max(c.minZ, Math.min(p.mesh.position.z, c.maxZ));
+            const dx = p.mesh.position.x - closestX;
+            const dz = p.mesh.position.z - closestZ;
+            const d2 = dx * dx + dz * dz;
+            const minR = 0.7;
+            if (d2 < minR * minR && d2 > 0.0001) {
+              const d = Math.sqrt(d2);
+              const overlap = minR - d;
+              p.mesh.position.x += (dx / d) * overlap;
+              p.mesh.position.z += (dz / d) * overlap;
+              p.vx *= -0.2;
+              p.vz *= -0.2;
+            }
+          }
+        }
+
+        // Sistema de repouso (sleep) para evitar tremores/jittering
+        if (
+          p.grounded &&
+          Math.abs(p.vx) < SLEEP_EPS &&
+          Math.abs(p.vy) < SLEEP_EPS &&
+          Math.abs(p.vz) < SLEEP_EPS
+        ) {
+          p.vx = p.vy = p.vz = 0;
+          p.sleeping = true;
+          checkPalletDelivered(p);
+        } else {
+          p.sleeping = false;
+        }
+      }
+
+      // 4. RESOLUÇÃO DE COLISÃO LATERAL CAIXA-A-CAIXA (AABB)
+      for (let i = 0; i < pallets.length; i++) {
+        const a = pallets[i];
+        if (a === attachedPallet) continue;
+        for (let j = i + 1; j < pallets.length; j++) {
+          const b = pallets[j];
+          if (b === attachedPallet) continue;
+
+          // Só colide lateralmente se houver sobreposição vertical real
+          const overlapY =
+            Math.min(a.mesh.position.y + a.height, b.mesh.position.y + b.height) -
+            Math.max(a.mesh.position.y, b.mesh.position.y);
+          if (overlapY <= 0.12) continue;
+
+          const dx = b.mesh.position.x - a.mesh.position.x;
+          const dz = b.mesh.position.z - a.mesh.position.z;
+          const ox = a.halfW + b.halfW - Math.abs(dx);
+          const oz = a.halfD + b.halfD - Math.abs(dz);
+
+          if (ox > 0 && oz > 0) {
+            if (ox < oz) {
+              const sign = dx >= 0 ? 1 : -1;
+              a.mesh.position.x -= sign * ox * 0.5;
+              b.mesh.position.x += sign * ox * 0.5;
+              const avgVx = (a.vx + b.vx) * 0.5;
+              a.vx = avgVx * 0.6;
+              b.vx = avgVx * 0.6;
+            } else {
+              const sign = dz >= 0 ? 1 : -1;
+              a.mesh.position.z -= sign * oz * 0.5;
+              b.mesh.position.z += sign * oz * 0.5;
+              const avgVz = (a.vz + b.vz) * 0.5;
+              a.vz = avgVz * 0.6;
+              b.vz = avgVz * 0.6;
+            }
+            a.sleeping = false;
+            b.sleeping = false;
+          }
+        }
+      }
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60).toString().padStart(2, '0');
+      const s = Math.floor(sec % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    // =========================================================================
+    // LOOP DE ATUALIZAÇÃO E RENDERIZAÇÃO
+    // =========================================================================
+    function updateCamera(dt) {
+      if (state.cameraMode === 0) {
+        // 3ª pessoa (perseguição suave atrás da empilhadeira)
+        const offset = new THREE.Vector3(0, 4.6, -7.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.angle);
+        const targetPos = new THREE.Vector3(state.x + offset.x, offset.y, state.z + offset.z);
+        camera.position.lerp(targetPos, Math.min(1, dt * 6));
+        const lookAt = new THREE.Vector3(state.x, 1.4, state.z);
+        camera.lookAt(lookAt);
+      } else if (state.cameraMode === 1) {
+        // Visão do Operador dentro da cabine
+        const eyeLocal = new THREE.Vector3(0, 1.78, -0.15).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.angle);
+        camera.position.set(state.x + eyeLocal.x, eyeLocal.y, state.z + eyeLocal.z);
+        const lookFwd = new THREE.Vector3(0, 1.35, 6.0).applyAxisAngle(new THREE.Vector3(0, 1, 0), state.angle);
+        camera.lookAt(state.x + lookFwd.x, lookFwd.y, state.z + lookFwd.z);
+      } else {
+        // Visão Aérea / Isométrica
+        const targetPos = new THREE.Vector3(state.x + 14, 18, state.z + 16);
+        camera.position.lerp(targetPos, Math.min(1, dt * 5));
+        camera.lookAt(state.x, 0.5, state.z);
+      }
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // Timer
+      if (state.timerRunning) {
+        state.elapsedTime += dt;
+        elTimer.textContent = formatTime(state.elapsedTime);
+      }
+
+      // Aceleração e Frenagem
+      const maxSpeed = 8.2; // m/s (~29 km/h)
+      const accel = 9.5;
+      if (inputs.brake) {
+        state.speed *= Math.max(0, 1 - dt * 8.5);
+      } else if (inputs.forward) {
+        state.speed = Math.min(maxSpeed, state.speed + accel * dt);
+      } else if (inputs.backward) {
+        state.speed = Math.max(-maxSpeed * 0.65, state.speed - accel * dt);
+      } else {
+        // Arrasto natural
+        state.speed *= Math.max(0, 1 - dt * 3.2);
+      }
+      if (Math.abs(state.speed) < 0.03) state.speed = 0;
+
+      // Esterçamento realista (rodas traseiras)
+      const maxSteer = 0.68;
+      if (inputs.left) {
+        state.steerAngle = Math.min(maxSteer, state.steerAngle + dt * 2.8);
+      } else if (inputs.right) {
+        state.steerAngle = Math.max(-maxSteer, state.steerAngle - dt * 2.8);
+      } else {
+        state.steerAngle *= Math.max(0, 1 - dt * 5.0);
+      }
+
+      // Atualiza ângulo e posição (com colisão)
+      if (Math.abs(state.speed) > 0.01) {
+        state.angle += state.steerAngle * (state.speed / 3.4) * dt;
+      }
+      const nextX = state.x + Math.sin(state.angle) * state.speed * dt;
+      const nextZ = state.z + Math.cos(state.angle) * state.speed * dt;
+
+      if (!checkCollision(nextX, nextZ)) {
+        state.x = nextX;
+        state.z = nextZ;
+      } else {
+        if (Math.abs(state.speed) > 1.2 && clock.elapsedTime - state.lastBumpTime > 0.35) {
+          SoundFX.bump();
+          state.lastBumpTime = clock.elapsedTime;
+        }
+        state.speed *= -0.2;
+      }
+
+      // Mastro: Subir/Descer garfos
+      const forkSpeed = 1.45;
+      if (inputs.forkUp) state.forkHeight = Math.min(3.15, state.forkHeight + forkSpeed * dt);
+      if (inputs.forkDown) state.forkHeight = Math.max(0.08, state.forkHeight - forkSpeed * dt);
+
+      // Mastro: Inclinação (Tilt)
+      const tiltSpeed = 0.55;
+      if (inputs.tiltBack) state.mastTilt = Math.max(-0.14, state.mastTilt - tiltSpeed * dt);
+      if (inputs.tiltFwd) state.mastTilt = Math.min(0.22, state.mastTilt + tiltSpeed * dt);
+
+      // Aplica transformações 3D na empilhadeira
+      forkliftGroup.position.set(state.x, 0, state.z);
+      forkliftGroup.rotation.y = state.angle;
+      mastPivot.rotation.x = state.mastTilt;
+      forkCarriage.position.y = state.forkHeight;
+
+      // Rotação visual das rodas
+      frontWheelMeshes.forEach(w => w.rotation.x += state.speed * dt * 2.4);
+      rearWheelMeshes.forEach(w => w.rotation.x += state.speed * dt * 3.3);
+      rearWheelPivots.forEach(p => p.rotation.y = -state.steerAngle);
+
+      // Efeito do giroflex no teto
+      const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 11);
+      beaconLight.intensity = 0.4 + pulse * 1.4;
+      beaconMesh.material.emissiveIntensity = 0.6 + pulse * 1.4;
+
+      // Pulso da área verde de entrega
+      if (deliveryZoneLight) {
+        deliveryZoneLight.intensity = 0.6 + 0.45 * Math.sin(clock.elapsedTime * 3.5);
+      }
+
+      // Física dos paletes
+      updatePalletPhysics(dt);
+
+      // Atualiza HUD
+      elSpeed.textContent = Math.abs(state.speed * 3.6).toFixed(1);
+      elHeight.textContent = state.forkHeight.toFixed(2);
+      elTilt.textContent = (state.mastTilt * (180 / Math.PI)).toFixed(1);
+
+      updateCamera(dt);
+      renderer.render(scene, camera);
+    }
+
+    // Inicia após carregar a página
+    window.onload = init;
+  </script>
+</body>
+</html>
