@@ -1,6 +1,6 @@
-# 🚜 Simulador de Empilhadeira 3D (Three.js)
+# 🚜 Simulador de Empilhadeira 3D
 
-Um simulador de empilhadeira 3D interativo construído com Three.js, Tailwind CSS e Web Audio API, rodando diretamente no navegador em um único arquivo HTML.
+Um simulador de empilhadeira 3D interativo, rodando diretamente no navegador.
 
 ## ✨ Funcionalidades
 
