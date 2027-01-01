@@ -22,15 +22,6 @@ Um simulador de empilhadeira 3D interativo, rodando diretamente no navegador.
 | `C` | Alternar câmera |
 | `Espaço` | Freio de mão |
 
-## 🚀 Como Executar
-
-1. Clone o repositório:
-
-   ```bash
-   git clone https://github.com/tarsislimadev/simulador-empilhadeira-3d.git
-   ```
-2. Abra o arquivo `index.html` diretamente no seu navegador (não requer servidor local).
-
 ## 🛠️ Tecnologias
 
 * [Three.js](https://threejs.org/) (r128)
